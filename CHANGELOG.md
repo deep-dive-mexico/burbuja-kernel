@@ -16,6 +16,9 @@ and [standalone deployment evidence](docs/aws-deployment.md).
 
 ### Added
 
+- Realtime games can opt into a faster inbox with `GameRules.MinimumStepRate`
+  while keeping their simulation tick rate. Existing games keep their cadence.
+
 - Cluster members compute their own pressure verdict and expose it, with the
   controller's view of the other members, through `INodePressure`; both are
   cached snapshots safe to read on a game loop. `Cluster:Agent:GuardRealtime`

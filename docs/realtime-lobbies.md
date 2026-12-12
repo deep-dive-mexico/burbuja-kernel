@@ -105,6 +105,15 @@ is the game's:
 - **Fixed step.** `OnTick` always advances one constant `TickDelta`, so the simulation is deterministic
   given its inputs and the seeded `ISessionContext.Random`.
 
+A game that forwards messages between players can set `GameRules.MinimumStepRate`
+to process its inbox between simulation ticks. For example, 100 requests a
+10 ms lobby pass even when the simulation runs at 30 Hz. The default of zero
+keeps the existing cadence, at least 20 passes per second or the simulation
+rate if higher. Values above 128 or below zero fail validation. Faster passes
+also check lifecycle deadlines more often, including in waiting rooms. Budget
+for the extra timer wakeups and check busy time under load. Ordering, input
+limits, tick duration and catch-up limits stay the same.
+
 **Tick budget.** Each lobby measures itself. `LobbyPerformance` reports these per measurement window
 (one second): busy fraction (time in the lobby's steps, game code and kernel work, per second, so 0.25
 is a quarter of a core; zero once closed),

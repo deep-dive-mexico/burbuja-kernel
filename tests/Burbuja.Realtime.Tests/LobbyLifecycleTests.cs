@@ -6,6 +6,38 @@ namespace Burbuja.Realtime.Tests;
 
 public sealed class LobbyLifecycleTests
 {
+    [Theory]
+    [InlineData(0, 0, 50)]
+    [InlineData(0, 100, 10)]
+    [InlineData(40, 0, 25)]
+    [InlineData(40, 20, 25)]
+    [InlineData(30, 100, 10)]
+    public void A_faster_inbox_preserves_the_simulation_clock(int ticks, int minimum, int milliseconds)
+    {
+        var rules = new GameRules { TickRate = ticks, MinimumStepRate = minimum, StartCountdown = TimeSpan.Zero };
+        var h = new Harness(new RecordingGame(rules));
+        var lobby = h.CreateLobby();
+        Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), lobby.StepInterval);
+        var sender = h.Connect(lobby, "a");
+        var receiver = h.Connect(lobby, "b");
+        h.Step();
+        sender.Send("""{"t":"say","d":"hello"}""");
+        h.Run(lobby.StepInterval, lobby.StepInterval);
+        Assert.Single(receiver.OfType("said"));
+        if (minimum > ticks)
+            Assert.Empty(receiver.OfType("state"));
+        h.Run(TimeSpan.FromSeconds(1) - lobby.StepInterval, lobby.StepInterval);
+        Assert.Equal(ticks, h.Game.Sessions[0].Ticks);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(GameRules.MaxTickRate + 1)]
+    public void A_game_cannot_request_an_unbounded_inbox_rate(int minimum)
+    {
+        Assert.NotEmpty(new GameRules { MinimumStepRate = minimum }.Validate());
+    }
+
     [Fact]
     public void A_stale_reconciliation_cannot_evict_a_fresh_reservation_or_connection()
     {

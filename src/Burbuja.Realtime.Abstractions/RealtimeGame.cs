@@ -73,6 +73,10 @@ public sealed record GameRules
     /// <see cref="IGameSession.OnTick"/>, messages are still delivered.</summary>
     public int TickRate { get; init; } = 20;
 
+    /// <summary>Minimum lobby passes per second for processing incoming messages between ticks.
+    /// Zero keeps the default cadence. This never changes the fixed simulation rate.</summary>
+    public int MinimumStepRate { get; init; }
+
     /// <summary>Time between reaching <see cref="MinPlayers"/> and the match starting. Zero starts at once.</summary>
     public TimeSpan StartCountdown { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -107,6 +111,8 @@ public sealed record GameRules
             errors.Add($"MaxPlayers must be between MinPlayers and {MaxSeats}");
         if (TickRate < 0 || TickRate > MaxTickRate)
             errors.Add($"TickRate must be between 0 and {MaxTickRate}");
+        if (MinimumStepRate < 0 || MinimumStepRate > MaxTickRate)
+            errors.Add($"MinimumStepRate must be between 0 and {MaxTickRate}");
         if (StartCountdown < TimeSpan.Zero || ReconnectGrace < TimeSpan.Zero || ResultsLinger < TimeSpan.Zero)
             errors.Add("StartCountdown, ReconnectGrace and ResultsLinger cannot be negative");
         if (MaxMatchDuration <= TimeSpan.Zero)

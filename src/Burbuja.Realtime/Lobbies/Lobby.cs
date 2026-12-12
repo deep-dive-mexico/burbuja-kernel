@@ -32,7 +32,7 @@ internal interface ILobbyObserver
 /// </summary>
 public sealed class Lobby
 {
-    /// <summary>The step period for event-driven games, and the slowest step any lobby takes, so
+    /// <summary>The slowest step any lobby takes, so
     /// countdowns and reservation expiry stay responsive at low tick rates.</summary>
     internal static readonly TimeSpan MaxStepInterval = TimeSpan.FromMilliseconds(50);
 
@@ -104,7 +104,9 @@ public sealed class Lobby
         _windowStart = now;
         _json = spec.Game.SerializerOptions ?? RealtimeJson.Default;
         _tickInterval = Rules.TickRate > 0 ? TimeSpan.FromSeconds(1.0 / Rules.TickRate) : TimeSpan.Zero;
-        StepInterval = _tickInterval > TimeSpan.Zero && _tickInterval < MaxStepInterval ? _tickInterval : MaxStepInterval;
+        int stepRate = Math.Max(Rules.TickRate, Rules.MinimumStepRate);
+        var interval = stepRate > 0 ? TimeSpan.FromSeconds(1.0 / stepRate) : MaxStepInterval;
+        StepInterval = interval < MaxStepInterval ? interval : MaxStepInterval;
         _context = new SessionContext(this, new Random(spec.Seed));
         _session = spec.Game.CreateSession(new GameSessionOptions(Id, GameId, Settings, spec.Seed))
             ?? throw new InvalidOperationException($"Game '{GameId}' created no session.");
@@ -317,7 +319,13 @@ public sealed class Lobby
 
     private void ExpireReservations(DateTimeOffset now)
     {
-        foreach (var seat in _seats.Values.Where(s => s.Token is not null && s.TokenExpiresAt <= now).ToList())
+        List<Seat>? expired = null;
+        foreach (var seat in _seats.Values)
+            if (seat.Token is not null && seat.TokenExpiresAt <= now)
+                (expired ??= []).Add(seat);
+        if (expired is null)
+            return;
+        foreach (var seat in expired)
         {
             _tokens.Remove(seat.Token!);
             seat.Token = null;
@@ -328,9 +336,13 @@ public sealed class Lobby
 
     private void ExpireDisconnected(DateTimeOffset now)
     {
-        foreach (var seat in _seats.Values
-                     .Where(s => s.Joined && s.Connection is null && now - s.DisconnectedAt >= Rules.ReconnectGrace)
-                     .ToList())
+        List<Seat>? expired = null;
+        foreach (var seat in _seats.Values)
+            if (seat.Joined && seat.Connection is null && now - seat.DisconnectedAt >= Rules.ReconnectGrace)
+                (expired ??= []).Add(seat);
+        if (expired is null)
+            return;
+        foreach (var seat in expired)
             RemoveSeat(seat, LeaveReason.Disconnected);
     }
 
@@ -512,7 +524,10 @@ public sealed class Lobby
 
     private void Advance(DateTimeOffset now)
     {
-        var connected = _seats.Values.Count(s => s.Live);
+        int connected = 0;
+        foreach (var seat in _seats.Values)
+            if (seat.Live)
+                connected++;
         switch (_state)
         {
             case LobbyState.Open when connected >= _minPlayersToStart:
